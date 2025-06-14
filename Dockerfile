@@ -1,19 +1,25 @@
-FROM debian
-ARG NGROK_TOKEN
-ARG REGION=ap
+FROM ubuntu:20.04
+
 ENV DEBIAN_FRONTEND=noninteractive
-RUN apt update && apt upgrade -y && apt install -y \
-    ssh wget unzip vim curl python3
-RUN wget -q https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-linux-amd64.zip -O /ngrok-stable-linux-amd64.zip\
-    && cd / && unzip ngrok-stable-linux-amd64.zip \
-    && chmod +x ngrok
-RUN mkdir /run/sshd \
-    && echo "/ngrok tcp --authtoken ${NGROK_TOKEN} --region ${REGION} 22 &" >>/openssh.sh \
-    && echo "sleep 5" >> /openssh.sh \
-    && echo "curl -s http://localhost:4040/api/tunnels | python3 -c \"import sys, json; print(\\\"ssh info:\\\n\\\",\\\"ssh\\\",\\\"root@\\\"+json.load(sys.stdin)['tunnels'][0]['public_url'][6:].replace(':', ' -p '),\\\"\\\nROOT Password:craxid\\\")\" || echo \"\nError：NGROK_TOKEN，Ngrok Token\n\"" >> /openssh.sh \
-    && echo '/usr/sbin/sshd -D' >>/openssh.sh \
-    && echo 'PermitRootLogin yes' >>  /etc/ssh/sshd_config  \
-    && echo root:craxid|chpasswd \
-    && chmod 755 /openssh.sh
-EXPOSE 80 443 3306 4040 5432 5700 5701 5010 6800 6900 8080 8888 9000
-CMD /openssh.sh
+
+# Install SSH server dan SSH client (untuk tunnel serveo)
+RUN apt update && apt install -y \
+    openssh-server autossh curl wget vim python3
+
+# Konfigurasi SSH server (password login)
+RUN mkdir -p /run/sshd \
+    && echo 'PermitRootLogin yes' >> /etc/ssh/sshd_config \
+    && echo 'PasswordAuthentication yes' >> /etc/ssh/sshd_config \
+    && echo 'PubkeyAuthentication no' >> /etc/ssh/sshd_config \
+    && echo "root:craxid" | chpasswd
+
+# Script entrypoint untuk menjalankan SSH server dan Serveo tunnel
+RUN echo '#!/bin/bash' > /entrypoint.sh \
+    && echo "/usr/sbin/sshd" >> /entrypoint.sh \
+    && echo "sleep 3" >> /entrypoint.sh \
+    && echo "echo 'Membuat tunnel ke Serveo...'" >> /entrypoint.sh \
+    && echo "ssh -o StrictHostKeyChecking=no -R 0:localhost:22 serveo.net" >> /entrypoint.sh \
+    && chmod +x /entrypoint.sh
+
+EXPOSE 22
+CMD ["/entrypoint.sh"]
